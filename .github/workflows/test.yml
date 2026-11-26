@@ -1,0 +1,50 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26]
+        preview: [false]
+        include:
+          # macOS 27 with Xcode 27, a preview image until GitHub has a macos-27 label: its failures do not fail the run.
+          - os: xcode-27
+            preview: true
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.preview }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Versions
+        run: |
+          sw_vers
+          xcodebuild -version
+          swift --version
+
+      - name: Build
+        run: swift build --build-tests
+
+      - name: Test
+        run: swift test --skip-build --skip LookupTests
+
+      # The lookup tests query the Safe Browsing service of the runner, which may lack its
+      # database or fail to reach its providers: their failures do not fail the run.
+      - name: Lookup tests
+        continue-on-error: true
+        run: swift test --skip-build --filter LookupTests
