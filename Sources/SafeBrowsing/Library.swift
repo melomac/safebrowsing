@@ -13,6 +13,11 @@ enum Library {
     static let isSafariSafeBrowsingLoaded = dlopen("/System/Library/PrivateFrameworks/SafariSafeBrowsing.framework/SafariSafeBrowsing", RTLD_LAZY) != nil
 
     /**
+     Whether CFNetwork is loaded. Its check of a top-level domain needs it.
+     */
+    static let isCFNetworkLoaded = dlopen("/System/Library/Frameworks/CFNetwork.framework/CFNetwork", RTLD_LAZY) != nil
+
+    /**
      A function that has no public header, found by its name in the libraries that are loaded. Nil when none has it.
      */
     static func symbol(_ name: String) -> UnsafeMutableRawPointer? {
