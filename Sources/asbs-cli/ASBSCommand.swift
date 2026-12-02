@@ -37,7 +37,13 @@ struct ASBSCommand: AsyncParsableCommand {
     var quiet = false
 
     /**
+     Most times a name is looked up again while a provider does not answer.
+     */
+    static let retry = 3
+
+    /**
      Look up each name, or search for it in the local databases, and print one line for each.
+     A name a provider did not answer is looked up again after a wait, shown on standard error.
      An update of the databases, when it is asked for, is over before that, with its result on standard error.
      */
     func run() async throws {
@@ -77,8 +83,15 @@ struct ASBSCommand: AsyncParsableCommand {
                     // A match in the databases is not a verdict: the service is the one that checks the full hash with a provider.
                     result = try databases.performURLLookup(name)
                 } else {
-                    let lookup = try await lookUp(name)
+                    // A lookup a provider did not answer reads as not flagged, and so do the ones that follow it at once:
+                    // the service asks this provider nothing for a while. So the wait comes first, then the name again.
+                    let lookup = try await lookUp(name, retry: Self.retry) { wait in
+                        self.report("\(name): no answer from a provider, wait \(wait.components.seconds)s")
+                    }
 
+                    if lookup.isStalled {
+                        self.report("\(name): no answer from a provider after \(Self.retry) retries, give up: result is unknown")
+                    }
                     if lookup.isKnownToBeUnsafe, !didReadDatabases {
                         databases = try? BrowsingDatabases()
                         didReadDatabases = true
