@@ -36,13 +36,17 @@ struct ASBSCommand: AsyncParsableCommand {
     @Flag(name: .shortAndLong, help: "Print the URL only, in red when flagged.")
     var quiet = false
 
+    @Flag(name: [.customShort("u"), .customLong("unsafe")], help: "Print the unsafe names only.")
+    var unsafeOnly = false
+
     /**
      Most times a name is looked up again while a provider does not answer.
      */
     static let retry = 3
 
     /**
-     Look up each name, or search for it in the local databases, and print one line for each.
+     Look up each name, or search for it in the local databases, and print one line for each,
+     or for each one that is flagged when the unsafe names only are asked for.
      A name a provider did not answer is looked up again after a wait, shown on standard error.
      An update of the databases, when it is asked for, is over before that, with its result on standard error.
      */
@@ -99,6 +103,10 @@ struct ASBSCommand: AsyncParsableCommand {
                     result = lookup.with(expression: databases.flatMap { lookup.matchedExpressions(in: $0).first })
                 }
 
+                guard !self.unsafeOnly || result.isFlagged else {
+                    continue
+                }
+
                 if self.json {
                     try print(result.json(pretty: self.readable))
                 } else if self.quiet {
@@ -144,6 +152,11 @@ struct ASBSCommand: AsyncParsableCommand {
  */
 private protocol Output {
     /**
+     Whether the name is flagged: the one that is printed in red, and the only one printed when the unsafe names are asked for.
+     */
+    var isFlagged: Bool { get }
+
+    /**
      What is printed for the name when the output is quiet, one line for each: the left side of its line of text.
      */
     var quietTexts: [String] { get }
@@ -155,6 +168,13 @@ private protocol Output {
 
 extension LookupResult: Output {
     /**
+     A provider flagged the URL.
+     */
+    var isFlagged: Bool {
+        self.isKnownToBeUnsafe
+    }
+
+    /**
      The URL that was looked up: the name, as the URL parser of curl made it.
      */
     var quietTexts: [String] {
@@ -163,6 +183,13 @@ extension LookupResult: Output {
 }
 
 extension DatabaseLookupResult: Output {
+    /**
+     A database of threats has a hash prefix of the URL. This is not a verdict: the service is the one that checks the full hash.
+     */
+    var isFlagged: Bool {
+        self.needsFullHashCheck
+    }
+
     /**
      Each expression that matched, which is a name the service can be asked about.
      The whole expression of the URL when none matched.

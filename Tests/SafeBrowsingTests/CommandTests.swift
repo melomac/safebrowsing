@@ -96,6 +96,32 @@ struct CommandLookupTests {
         #expect((json?["fullHashRequests"] as? [[String: Any]])?.isEmpty == false)
     }
 
+    @Test func `local search prints the names that match a database of threats only, when the unsafe ones are asked for`() throws {
+        let input = "\(self.malware)\nasbs-check-none.invalid\n"
+        let run = try asbs("--local", "--unsafe", input: input)
+        let lines = run.output.split(separator: "\n")
+
+        #expect(run.status == EXIT_SUCCESS)
+        #expect(lines.count == 1)
+        #expect(lines.first?.hasPrefix("\(self.malware) -> ") == true)
+        #expect(try asbs("--local", "--quiet", "--unsafe", input: input).output == "\(self.malware)\n")
+    }
+
+    @Test func `lookup prints the unsafe names only when they are asked for, as text and as JSON`() throws {
+        let input = "\(self.malware)\nasbs-check-none.invalid\n"
+        let run = try asbs("--unsafe", input: input)
+        let json = try asbs("--unsafe", "--json", input: input).output.split(separator: "\n")
+
+        #expect(run.status == EXIT_SUCCESS)
+        #expect(run.output.split(separator: "\n").count == 1)
+        #expect(run.output.hasPrefix("http://\(self.malware) -> "))
+        // The URL when quiet, and the expression that matched in the JSON.
+        #expect(try asbs("--quiet", "--unsafe", input: input).output == "http://\(self.malware)\n")
+        #expect(json.first?.contains(#""expression":"\#(self.malware)""#) == true)
+        #expect(json.count == 1)
+        #expect(json.first?.contains(#""isKnownToBeUnsafe":true"#) == true)
+    }
+
     @Test func `lookup prints the verdict of each provider`() throws {
         let run = try asbs(self.malware)
 
