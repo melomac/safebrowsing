@@ -18,48 +18,129 @@ struct ASBSCommand: AsyncParsableCommand {
         version: "1.0.0",
     )
 
-    @Argument(help: "Domain name(s) or URL(s) to look up.")
-    var names: [String]
+    @Argument(help: "Domain name(s) or URL(s) to look up, read from standard input when there is none.")
+    var names: [String] = []
+
+    @Flag(name: .shortAndLong, help: "Search the local databases of the service only.")
+    var local = false
 
     @Flag(name: .shortAndLong, help: "Output JSON instead of text.")
     var json = false
 
-    @Flag(name: .shortAndLong, help: "Make the JSON output more human-readable.")
+    @Flag(name: .shortAndLong, help: "Indent the JSON output.")
     var readable = false
 
-    @Flag(name: .shortAndLong, help: "Print each name as given only, in red when flagged.")
+    @Flag(name: .shortAndLong, help: "Print the URL only, in red when flagged.")
     var quiet = false
 
+    /**
+     Look up each name, or search for it in the local databases, and print one line for each.
+     */
     func run() async throws {
         // Colors in a terminal only, a pipe gets the text as is,
-        // and not in a dumb terminal or when NO_COLOR is set: https://no-color.org
+        // and not in a dumb terminal or when NO_COLOR is set.
         let environment = ProcessInfo.processInfo.environment
         let colored = isatty(STDOUT_FILENO) != 0 && environment["TERM"] != "dumb" && environment["NO_COLOR", default: ""].isEmpty
 
-        logger.debug("asbs \(Self.configuration.version, privacy: .public): look up \(self.names.count) names")
+        logger.debug("asbs \(Self.configuration.version, privacy: .public): look up \(self.names.isEmpty ? "names of standard input" : "\(self.names.count) names", privacy: .public)")
 
-        for name in self.names {
+        // One name on each line of standard input when none is given.
+        let names = self.names.isEmpty ? AnySequence { AnyIterator { readLine()?.trimmingCharacters(in: .whitespaces) } } : AnySequence(self.names)
+
+        // The databases the service keeps on disk. A search in them is all that `--local` does.
+        // For a lookup, they tell which expression of a URL matched, which the service does not say:
+        // they are read at the first URL that is flagged, and left aside when they can't be read.
+        var databases = try self.local ? BrowsingDatabases() : nil
+        var didReadDatabases = self.local
+
+        for name in names where !name.isEmpty {
             do {
-                let result = try await lookUp(name)
+                let result: any Output
+
+                if self.local, let databases {
+                    // A match in the databases is not a verdict: the service is the one that checks the full hash with a provider.
+                    result = try databases.performURLLookup(name)
+                } else {
+                    let lookup = try await lookUp(name)
+
+                    if lookup.isKnownToBeUnsafe, !didReadDatabases {
+                        databases = try? BrowsingDatabases()
+                        didReadDatabases = true
+                    }
+                    result = lookup.with(expression: databases.flatMap { lookup.matchedExpressions(in: $0).first })
+                }
 
                 if self.json {
                     try print(result.json(pretty: self.readable))
                 } else if self.quiet {
-                    print(result.highlight(name, colored: colored))
+                    for text in result.quietTexts {
+                        print(result.highlight(text, colored: colored))
+                    }
                 } else {
                     print(result.description(colored: colored))
                 }
                 // In a pipe, pass the result on now rather than when the buffer is full.
                 fflush(nil)
             } catch {
-                try? FileHandle.standardError.write(contentsOf: Data("Error: \(name): \(error.localizedDescription)\n".utf8))
+                self.report("Error: \(name): \(error.localizedDescription)")
             }
         }
     }
 
+    /**
+     Write a line to standard error.
+     */
+    func report(_ message: String) {
+        try? FileHandle.standardError.write(contentsOf: Data("\(message)\n".utf8))
+    }
+
+    /**
+     Refuse a run with no name to read, and the options that do not go together.
+     */
     func validate() throws {
+        guard !self.names.isEmpty || isatty(STDIN_FILENO) == 0 else {
+            throw ValidationError("Missing expected argument '<names> ...'")
+        }
         guard !self.json || !self.quiet else {
             throw ValidationError("Cannot specify both --json and --quiet")
         }
+        guard self.json || !self.readable else {
+            throw ValidationError("Cannot specify --readable without --json")
+        }
+    }
+}
+
+/**
+ What is printed for a name: the result of a lookup, or of a search in the databases.
+ */
+private protocol Output {
+    /**
+     What is printed for the name when the output is quiet, one line for each: the left side of its line of text.
+     */
+    var quietTexts: [String] { get }
+
+    func json(pretty: Bool) throws -> String
+    func highlight(_ text: String, colored: Bool) -> String
+    func description(colored: Bool) -> String
+}
+
+extension LookupResult: Output {
+    /**
+     The URL that was looked up: the name, as the URL parser of curl made it.
+     */
+    var quietTexts: [String] {
+        [self.url.absoluteString]
+    }
+}
+
+extension DatabaseLookupResult: Output {
+    /**
+     Each expression that matched, which is a name the service can be asked about.
+     The whole expression of the URL when none matched.
+     */
+    var quietTexts: [String] {
+        let matched = self.matchedExpressions()
+
+        return matched.isEmpty ? [self.expressions.first ?? self.url.absoluteString] : matched
     }
 }

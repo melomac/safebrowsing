@@ -63,6 +63,8 @@ private extension LookupResult {
     init(url: URL, milliseconds: Int, _ result: AnyObject) {
         self.url = url
         self.milliseconds = milliseconds
+        // The framework does not say which expression of the URL matched.
+        self.expression = nil
         self.services = unsafeBitCast(result, to: (any SSBLookupResult).self).serviceLookupResults.compactMap {
             let service = unsafeBitCast($0, to: (any SSBServiceLookupResult).self)
 
@@ -127,9 +129,5 @@ public func lookUp(_ url: URL) async throws -> LookupResult {
  The scheme is guessed when there is none: `example.com/path` is looked up as `http://example.com/path`.
  */
 public func lookUp(_ string: String) async throws -> LookupResult {
-    guard let normalized = normalize(string), let url = URL(string: normalized) else {
-        throw LookupError.invalidURL(string)
-    }
-
-    return try await lookUp(url)
+    try await lookUp(normalizedURL(string))
 }

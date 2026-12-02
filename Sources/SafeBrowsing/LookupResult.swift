@@ -99,10 +99,20 @@ public struct LookupResult: Sendable, Equatable, Codable {
      */
     public let milliseconds: Int
 
-    public init(url: URL, services: [ServiceLookupResult], milliseconds: Int = 0) {
+    /**
+     The expression of the URL that matched, e.g. `example.com/`:
+     the host name or one of its suffixes, with the path or one of its prefixes.
+
+     The service does not say which one: it is read in its databases, with `matchedExpressions(in:)`.
+     Nil when the URL is not flagged, or when the databases were not read, and then left out of the JSON.
+     */
+    public let expression: String?
+
+    public init(url: URL, services: [ServiceLookupResult], milliseconds: Int = 0, expression: String? = nil) {
         self.url = url
         self.services = services
         self.milliseconds = milliseconds
+        self.expression = expression
     }
 
     /**
@@ -121,15 +131,22 @@ public struct LookupResult: Sendable, Equatable, Codable {
      When pretty parameter is true: text is indented, human-readable.
      */
     public func json(pretty: Bool = false) throws -> String {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-
-        if pretty {
-            encoder.outputFormatting.insert(.prettyPrinted)
-        }
-
-        return try String(decoding: encoder.encode(self), as: UTF8.self)
+        try encoded(self, pretty: pretty)
     }
+}
+
+/**
+ JSON-encoded string of a value, keys sorted, indented when pretty is true.
+ */
+func encoded(_ value: some Encodable, pretty: Bool) throws -> String {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+
+    if pretty {
+        encoder.outputFormatting.insert(.prettyPrinted)
+    }
+
+    return try String(decoding: encoder.encode(value), as: UTF8.self)
 }
 
 extension LookupResult: CustomStringConvertible {
@@ -160,8 +177,43 @@ extension LookupResult: CustomStringConvertible {
     }
 }
 
+// MARK: - Matched expressions
+
+public extension LookupResult {
+    /**
+     The expressions of the URL that a database of threats has a hash prefix of, when the URL is flagged.
+
+     The service does not say which expression matched. The databases of the providers that flagged the URL do:
+     `SSBProviderApple` flags what a database of `apple` lists.
+
+     ```swift
+     let result = try await lookUp("https://www.example.com/a")
+     let matched = try result.matchedExpressions(in: BrowsingDatabases())    // ["example.com/"]
+     ```
+
+     - Returns: Empty when the URL is not flagged. More than one when the databases can't tell them apart:
+       each of them has a hash prefix there, and the provider is the one that knows the full hash.
+     */
+    func matchedExpressions(in databases: BrowsingDatabases) -> [String] {
+        guard self.isKnownToBeUnsafe else {
+            return []
+        }
+        let providers = self.services.filter(\.isKnownToBeUnsafe).map { $0.provider.replacingOccurrences(of: "SSBProvider", with: "").lowercased() }
+        let search = DatabaseLookupResult(url: self.url, expressions: [], fullHashRequests: databases.performURLLookup(self.url))
+
+        return search.matchedExpressions(providers: Set(providers))
+    }
+
+    /**
+     The result with this expression as the one that matched.
+     */
+    func with(expression: String?) -> LookupResult {
+        LookupResult(url: self.url, services: self.services, milliseconds: self.milliseconds, expression: expression)
+    }
+}
+
 // MARK: - Colors
 
-private let red = "\u{1B}[31m"
+let red = "\u{1B}[31m"
 private let plain = "\u{1B}[39m"
-private let reset = "\u{1B}[0m"
+let reset = "\u{1B}[0m"

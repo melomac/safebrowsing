@@ -23,17 +23,39 @@ func normalize(_ string: String) -> String? {
 
     if curl_url_set(handle, CURLUPART_URL, string, flags) != CURLUE_OK {
         // An IPv6 address reads as a URL once in brackets.
-        guard string.contains(":"), curl_url_set(handle, CURLUPART_URL, "[\(string)]", flags) == CURLUE_OK else {
+        guard
+            string.contains(":"),
+            curl_url_set(handle, CURLUPART_URL, "[\(string)]", flags) == CURLUE_OK
+        else {
             return nil
         }
     }
 
     var normalized: UnsafeMutablePointer<CChar>?
 
-    guard curl_url_get(handle, CURLUPART_URL, &normalized, 0) == CURLUE_OK, let normalized else {
+    guard
+        curl_url_get(handle, CURLUPART_URL, &normalized, 0) == CURLUE_OK,
+        let normalized
+    else {
         return nil
     }
     defer { curl_free(normalized) }
 
     return String(cString: normalized)
+}
+
+/**
+ The URL of a domain name or a URL, normalized.
+
+ - Throws: `LookupError.invalidURL` when the string is neither a domain name nor a URL.
+ */
+func normalizedURL(_ string: String) throws -> URL {
+    guard
+        let normalized = normalize(string),
+        let url = URL(string: normalized)
+    else {
+        throw LookupError.invalidURL(string)
+    }
+
+    return url
 }

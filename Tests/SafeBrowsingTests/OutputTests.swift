@@ -23,6 +23,18 @@ struct OutputTests {
         #expect(self.result.description == "http://example.com/a -> 2 services: \(google) \(apple) [110ms]")
     }
 
+    @Test func `expression that matched is in the JSON when it is known, and not in the text`() throws {
+        let matched = self.result.with(expression: "example.com/")
+
+        #expect(self.result.expression == nil)
+        #expect(try !self.result.json().contains("expression"))
+        #expect(try matched.json().hasPrefix(#"{"expression":"example.com/","milliseconds":110,"#))
+        #expect(matched.with(expression: nil) == self.result)
+        #expect(matched.description == self.result.description)
+        #expect(try JSONDecoder().decode(LookupResult.self, from: Data(matched.json().utf8)) == matched)
+        #expect(try JSONDecoder().decode(LookupResult.self, from: Data(self.result.json().utf8)) == self.result)
+    }
+
     @Test func `colored description has the URL and the provider that flagged it in red, its false flags aside`() {
         let red = "\u{1B}[31m", plain = "\u{1B}[39m", reset = "\u{1B}[0m"
         let google = "SSBProviderGoogle{phishing=false malware=false unwanted=false unsafe=false cache=false}"
