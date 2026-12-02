@@ -22,7 +22,13 @@ let package = Package(
     targets: [
         // The curl of the system, for its URL parser.
         .systemLibrary(name: "CCurl"),
-        .target(name: "SafeBrowsing", dependencies: ["CCurl"], swiftSettings: swiftSettings),
+        .target(
+            name: "SafeBrowsing",
+            dependencies: [
+                "CCurl",
+            ],
+            swiftSettings: swiftSettings,
+        ),
         .executableTarget(
             name: "asbs-cli",
             dependencies: [
@@ -33,7 +39,10 @@ let package = Package(
         ),
         .testTarget(
             name: "SafeBrowsingTests",
-            dependencies: ["SafeBrowsing"],
+            dependencies: [
+                "SafeBrowsing",
+                "asbs-cli",
+            ],
             swiftSettings: swiftSettings,
         ),
     ],
