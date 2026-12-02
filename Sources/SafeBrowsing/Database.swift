@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 
 /**
- Errors raised when the databases of the Safe Browsing service can't be read.
+ Errors raised when the databases of the Safe Browsing service can't be read, or updated.
  */
 public enum DatabaseError: Error, LocalizedError, Equatable {
     /**
@@ -17,6 +17,14 @@ public enum DatabaseError: Error, LocalizedError, Equatable {
      The folder at this path has no database.
      */
     case databasesAreEmpty(String)
+    /**
+     The Safe Browsing service can't be asked to update its databases.
+     */
+    case updateIsUnavailable
+    /**
+     The service did not say that it updated a database in this time.
+     */
+    case updateTimedOut(Duration)
 
     public var errorDescription: String? {
         switch self {
@@ -26,6 +34,10 @@ public enum DatabaseError: Error, LocalizedError, Equatable {
             "Failed to initialize database '\(path)'"
         case let .databasesAreEmpty(path):
             "Databases are empty at: \(path)"
+        case .updateIsUnavailable:
+            "Database update is not available"
+        case let .updateTimedOut(duration):
+            "Databases not updated after \(duration)"
         }
     }
 }

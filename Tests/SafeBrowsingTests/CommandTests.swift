@@ -103,4 +103,13 @@ struct CommandLookupTests {
         #expect(run.output.hasPrefix("http://\(self.malware) -> "))
         #expect(run.output.contains("SSBProviderGoogle{phishing=false malware=true"))
     }
+
+    @Test func `update is asked for first, and each provider the service updates is on standard error`() throws {
+        let run = try asbs("--update", "--local", self.malware)
+
+        #expect(run.status == EXIT_SUCCESS)
+        #expect(run.error.hasPrefix("databases: "))
+        #expect(run.error.contains("google updated"))
+        #expect(run.output.hasPrefix("\(self.malware) -> "))
+    }
 }

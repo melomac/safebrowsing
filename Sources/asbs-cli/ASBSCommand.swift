@@ -21,6 +21,9 @@ struct ASBSCommand: AsyncParsableCommand {
     @Argument(help: "Domain name(s) or URL(s) to look up, read from standard input when there is none.")
     var names: [String] = []
 
+    @Flag(name: [.customShort("d"), .long], help: "Update the local databases of the service first.")
+    var update = false
+
     @Flag(name: .shortAndLong, help: "Search the local databases of the service only.")
     var local = false
 
@@ -35,6 +38,7 @@ struct ASBSCommand: AsyncParsableCommand {
 
     /**
      Look up each name, or search for it in the local databases, and print one line for each.
+     An update of the databases, when it is asked for, is over before that, with its result on standard error.
      */
     func run() async throws {
         // Colors in a terminal only, a pipe gets the text as is,
@@ -44,8 +48,20 @@ struct ASBSCommand: AsyncParsableCommand {
 
         logger.debug("asbs \(Self.configuration.version, privacy: .public): look up \(self.names.isEmpty ? "names of standard input" : "\(self.names.count) names", privacy: .public)")
 
+        // The run ends here when the databases can't be updated: the update was asked for.
+        if self.update {
+            try await self.report("databases: \(updateDatabases())")
+        }
+
         // One name on each line of standard input when none is given.
-        let names = self.names.isEmpty ? AnySequence { AnyIterator { readLine()?.trimmingCharacters(in: .whitespaces) } } : AnySequence(self.names)
+        // A terminal is not read after an update: the update can be all that was asked for.
+        let names = if !self.names.isEmpty {
+            AnySequence(self.names)
+        } else if self.update, isatty(STDIN_FILENO) != 0 {
+            AnySequence([String]())
+        } else {
+            AnySequence { AnyIterator { readLine()?.trimmingCharacters(in: .whitespaces) } }
+        }
 
         // The databases the service keeps on disk. A search in them is all that `--local` does.
         // For a lookup, they tell which expression of a URL matched, which the service does not say:
@@ -98,7 +114,7 @@ struct ASBSCommand: AsyncParsableCommand {
      Refuse a run with no name to read, and the options that do not go together.
      */
     func validate() throws {
-        guard !self.names.isEmpty || isatty(STDIN_FILENO) == 0 else {
+        guard !self.names.isEmpty || self.update || isatty(STDIN_FILENO) == 0 else {
             throw ValidationError("Missing expected argument '<names> ...'")
         }
         guard !self.json || !self.quiet else {

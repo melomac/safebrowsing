@@ -83,16 +83,30 @@ func responds(_ object: AnyObject, to protocol: Protocol) -> Bool {
     return true
 }
 
-private func sharedLookupContext() throws -> any SSBLookupContext {
+/**
+ The shared `SSBLookupContext` of the framework, as it is: an object to check against a protocol before it is cast to it.
+
+ - Throws: `LookupError.unavailable` when the framework could not be loaded, or does not have this object.
+ */
+func sharedLookupContextObject() throws -> AnyObject {
     let selector = NSSelectorFromString("sharedLookupContext")
 
     guard
         Library.isSafariSafeBrowsingLoaded,
         let lookupContext = NSClassFromString("SSBLookupContext") as? NSObject.Type,
         lookupContext.responds(to: selector),
-        let shared = lookupContext.perform(selector)?.takeUnretainedValue(),
-        responds(shared, to: (any SSBLookupContext).self)
+        let shared = lookupContext.perform(selector)?.takeUnretainedValue()
     else {
+        throw LookupError.unavailable
+    }
+
+    return shared
+}
+
+private func sharedLookupContext() throws -> any SSBLookupContext {
+    let shared = try sharedLookupContextObject()
+
+    guard responds(shared, to: (any SSBLookupContext).self) else {
         throw LookupError.unavailable
     }
 
