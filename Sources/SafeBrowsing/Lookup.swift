@@ -1,8 +1,14 @@
 /**
  Safe Browsing lookups using the SafariSafeBrowsing private framework, the way the `ASBSOracle` of `xprotectd` does.
+
+ Each lookup is written to the unified log: subsystem `asbs`, category `lookup`.
+ A result is at the debug level, an error at the error level.
  */
 
 import Foundation
+import os
+
+private let logger = Logger(subsystem: "asbs", category: "lookup")
 
 private let frameworkPath = "/System/Library/PrivateFrameworks/SafariSafeBrowsing.framework/SafariSafeBrowsing"
 
@@ -90,21 +96,30 @@ private extension LookupResult {
  ```
  */
 public func lookUp(_ url: URL) async throws -> LookupResult {
-    let context = try sharedLookupContext()
-    let start = ContinuousClock.now
+    do {
+        let context = try sharedLookupContext()
+        let start = ContinuousClock.now
+        let result: LookupResult = try await withCheckedThrowingContinuation { continuation in
+            context.forceLookUp(url) { result, error in
+                let milliseconds = Int((ContinuousClock.now - start) / .milliseconds(1))
 
-    return try await withCheckedThrowingContinuation { continuation in
-        context.forceLookUp(url) { result, error in
-            let milliseconds = Int((ContinuousClock.now - start) / .milliseconds(1))
-
-            if let error {
-                continuation.resume(throwing: error)
-            } else if let result {
-                continuation.resume(returning: LookupResult(url: url, milliseconds: milliseconds, result))
-            } else {
-                continuation.resume(throwing: LookupError.noResult)
+                if let error {
+                    continuation.resume(throwing: error)
+                } else if let result {
+                    continuation.resume(returning: LookupResult(url: url, milliseconds: milliseconds, result))
+                } else {
+                    continuation.resume(throwing: LookupError.noResult)
+                }
             }
         }
+        let providers = result.services.filter(\.isKnownToBeUnsafe).map(\.provider).joined(separator: ", ")
+
+        logger.debug("Look up \(url.absoluteString, privacy: .public): \(providers.isEmpty ? "not flagged" : "flagged by \(providers)", privacy: .public), \(result.milliseconds) ms")
+
+        return result
+    } catch {
+        logger.error("Look up \(url.absoluteString, privacy: .public): error: \(error.localizedDescription, privacy: .public)")
+        throw error
     }
 }
 

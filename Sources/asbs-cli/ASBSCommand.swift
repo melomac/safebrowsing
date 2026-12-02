@@ -5,7 +5,10 @@
 
 import ArgumentParser
 import Foundation
+import os
 import SafeBrowsing
+
+private let logger = Logger(subsystem: "asbs", category: "command")
 
 @main
 struct ASBSCommand: AsyncParsableCommand {
@@ -32,6 +35,8 @@ struct ASBSCommand: AsyncParsableCommand {
         // and not in a dumb terminal or when NO_COLOR is set: https://no-color.org
         let environment = ProcessInfo.processInfo.environment
         let colored = isatty(STDOUT_FILENO) != 0 && environment["TERM"] != "dumb" && environment["NO_COLOR", default: ""].isEmpty
+
+        logger.debug("asbs \(Self.configuration.version, privacy: .public): look up \(self.names.count) names")
 
         for name in self.names {
             do {
