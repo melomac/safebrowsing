@@ -27,24 +27,13 @@ struct ASBSCommand: AsyncParsableCommand {
     @Flag(name: .shortAndLong, help: "Print each name as given only, in red when flagged.")
     var quiet = false
 
-    /**
-     The service stops confirming matches with its provider when flooded,
-     and a match it can't confirm reads as not flagged.
-     */
-    @Option(name: .shortAndLong, help: ArgumentHelp("Seconds to wait between lookups.", valueName: "sec"))
-    var throttle = 1.0
-
     func run() async throws {
         // Colors in a terminal only, a pipe gets the text as is,
         // and not in a dumb terminal or when NO_COLOR is set: https://no-color.org
         let environment = ProcessInfo.processInfo.environment
         let colored = isatty(STDOUT_FILENO) != 0 && environment["TERM"] != "dumb" && environment["NO_COLOR", default: ""].isEmpty
 
-        for (index, name) in self.names.enumerated() {
-            if index > 0, self.throttle > 0 {
-                try await Task.sleep(for: .seconds(self.throttle))
-            }
-
+        for name in self.names {
             do {
                 let result = try await lookUp(name)
 
