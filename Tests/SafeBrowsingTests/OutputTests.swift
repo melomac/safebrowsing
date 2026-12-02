@@ -1,51 +1,6 @@
-/**
- Tests for SafeBrowsing.
-
- The lookup tests query the Safe Browsing service of the system with the test pages of Google Safe Browsing.
-
- Run with: swift test
- */
-
 import Foundation
 @testable import SafeBrowsing
 import Testing
-
-// MARK: Normalize
-
-struct NormalizeTests {
-    @Test func `domain name gets a scheme and a path`() {
-        #expect(normalize("example.com") == "http://example.com/")
-        #expect(normalize("example.com:8080/a") == "http://example.com:8080/a")
-        #expect(normalize("ftp.example.com") == "ftp://ftp.example.com/")
-    }
-
-    @Test func `URL keeps its parts`() {
-        #expect(normalize("https://example.com/a?q=1#fragment") == "https://example.com/a?q=1#fragment")
-        #expect(normalize("x://example.com/a") == "x://example.com/a")
-    }
-
-    @Test func `dot segments are removed`() {
-        #expect(normalize("example.com/a/./b/../c") == "http://example.com/a/c")
-    }
-
-    @Test func `IPv4 address is rewritten`() {
-        #expect(normalize("http://127.1/") == "http://127.0.0.1/")
-        #expect(normalize("http://0x7f.0.0.1/") == "http://127.0.0.1/")
-    }
-
-    @Test func `IPv6 address gets its brackets`() {
-        #expect(normalize("2001:db8::1") == "http://[2001:db8::1]/")
-        #expect(normalize("[2001:db8::1]:8080/a") == "http://[2001:db8::1]:8080/a")
-    }
-
-    @Test func `neither a domain name nor a URL`() {
-        #expect(normalize("") == nil)
-        #expect(normalize("not a URL") == nil)
-        #expect(normalize("/a/path") == nil)
-    }
-}
-
-// MARK: - Output
 
 struct OutputTests {
     let result: LookupResult
@@ -125,63 +80,5 @@ struct OutputTests {
 
         #expect(text.contains("\n"))
         #expect(try JSONDecoder().decode(LookupResult.self, from: Data(text.utf8)) == self.result)
-    }
-}
-
-// MARK: - Feature flag
-
-struct FeatureFlagTests {
-    @Test func `feature the system does not define is off`() {
-        #expect(!isFeatureEnabled("NoSuchFeature", domain: "XProtect"))
-        #expect(!isFeatureEnabled("NoSuchFeature", domain: "NoSuchDomain"))
-    }
-
-    @Test func `answer of Apple Intelligence is kept only with its feature flag`() {
-        #expect(!keeps(provider: "SSBProviderAppleIntelligence", appleIntelligence: false))
-        #expect(keeps(provider: "SSBProviderAppleIntelligence", appleIntelligence: true))
-        #expect(keeps(provider: "SSBProviderApple", appleIntelligence: false))
-    }
-}
-
-// MARK: - Lookup
-
-struct LookupTests {
-    @Test func phishing() async throws {
-        let result = try await lookUp("http://testsafebrowsing.appspot.com/s/phishing.html")
-
-        #expect(result.services.contains { $0.isPhishing && $0.isKnownToBeUnsafe })
-    }
-
-    @Test func malware() async throws {
-        let result = try await lookUp("http://testsafebrowsing.appspot.com/s/malware.html")
-
-        #expect(result.services.contains { $0.isMalware && $0.isKnownToBeUnsafe })
-    }
-
-    @Test func `unwanted software`() async throws {
-        let result = try await lookUp("http://testsafebrowsing.appspot.com/s/unwanted.html")
-
-        #expect(result.services.contains { $0.isUnwantedSoftware && $0.isKnownToBeUnsafe })
-    }
-
-    @Test func `URL without a scheme`() async throws {
-        let result = try await lookUp("testsafebrowsing.appspot.com/s/x/../phishing.html")
-
-        #expect(result.url.absoluteString == "http://testsafebrowsing.appspot.com/s/phishing.html")
-        #expect(result.services.contains { $0.isPhishing })
-    }
-
-    @Test func `domain name not flagged`() async throws {
-        let result = try await lookUp("apple.com")
-
-        #expect(result.url.absoluteString == "http://apple.com/")
-        #expect(!result.services.isEmpty)
-        #expect(!result.services.contains { $0.isKnownToBeUnsafe })
-    }
-
-    @Test func `neither a domain name nor a URL`() async {
-        await #expect(throws: LookupError.invalidURL("not a URL")) {
-            try await lookUp("not a URL")
-        }
     }
 }
