@@ -4,6 +4,9 @@ import Foundation
 
 /**
  Verdict of one Safe Browsing provider for a URL.
+
+ The flags are the ones of `SSBServiceLookupResult` in the framework.
+ `isGlobalCache` is new in macOS 15: it is nil before, and then left out of the text and of the JSON.
  */
 public struct ServiceLookupResult: Sendable, Equatable, Codable {
     /**
@@ -22,16 +25,20 @@ public struct ServiceLookupResult: Sendable, Equatable, Codable {
 
     /**
      Whether the URL is in the global cache of the provider, its list of URLs likely to be safe.
+     Nil when the framework does not have this flag, before macOS 15.
      */
-    public let isGlobalCache: Bool
+    public let isGlobalCache: Bool?
 
+    /**
+     A verdict made of a provider and its flags. A flag that is not given is false, and `isGlobalCache` is nil.
+     */
     public init(
         provider: String,
         isPhishing: Bool = false,
         isMalware: Bool = false,
         isUnwantedSoftware: Bool = false,
         isKnownToBeUnsafe: Bool = false,
-        isGlobalCache: Bool = false,
+        isGlobalCache: Bool? = nil,
     ) {
         self.provider = provider
         self.isPhishing = isPhishing
@@ -44,7 +51,7 @@ public struct ServiceLookupResult: Sendable, Equatable, Codable {
 
 extension ServiceLookupResult: CustomStringConvertible {
     /**
-     The provider and its flags, e.g. `SSBProviderApple{phishing=true malware=false unwanted=false unsafe=true cache=false}`.
+     The provider and the flags it has, e.g. `SSBProviderApple{phishing=true malware=false unwanted=false unsafe=true cache=false}`.
      */
     public var description: String {
         self.description(colored: false)
@@ -62,9 +69,10 @@ extension ServiceLookupResult: CustomStringConvertible {
             ("unwanted", self.isUnwantedSoftware),
             ("unsafe", self.isKnownToBeUnsafe),
             ("cache", self.isGlobalCache),
-        ].map { name, value in
+        ].compactMap { name, flag in
+            // A flag the framework does not have is left out.
             // A false flag of a provider in red stays in the color of the terminal.
-            unsafe && !value ? "\(plain)\(name)=false\(red)" : "\(name)=\(value)"
+            flag.map { unsafe && !$0 ? "\(plain)\(name)=false\(red)" : "\(name)=\($0)" }
         }
         let text = "\(self.provider){\(flags.joined(separator: " "))}"
 

@@ -2,6 +2,27 @@ import Foundation
 @testable import SafeBrowsing
 import Testing
 
+/**
+ A verdict with the five flags the framework has on this macOS: the ones given, and the others false.
+ */
+private func verdict(
+    _ provider: String,
+    isPhishing: Bool = false,
+    isMalware: Bool = false,
+    isUnwantedSoftware: Bool = false,
+    isKnownToBeUnsafe: Bool = false,
+    isGlobalCache: Bool = false,
+) -> ServiceLookupResult {
+    ServiceLookupResult(
+        provider: provider,
+        isPhishing: isPhishing,
+        isMalware: isMalware,
+        isUnwantedSoftware: isUnwantedSoftware,
+        isKnownToBeUnsafe: isKnownToBeUnsafe,
+        isGlobalCache: isGlobalCache,
+    )
+}
+
 struct OutputTests {
     let result: LookupResult
 
@@ -9,8 +30,8 @@ struct OutputTests {
         self.result = try LookupResult(
             url: #require(URL(string: "http://example.com/a")),
             services: [
-                ServiceLookupResult(provider: "SSBProviderGoogle"),
-                ServiceLookupResult(provider: "SSBProviderApple", isPhishing: true, isKnownToBeUnsafe: true),
+                verdict("SSBProviderGoogle"),
+                verdict("SSBProviderApple", isPhishing: true, isKnownToBeUnsafe: true),
             ],
             milliseconds: 110,
         )
@@ -46,14 +67,14 @@ struct OutputTests {
     }
 
     @Test func `colored description of a URL no provider flagged is not red`() {
-        let clean = LookupResult(url: self.result.url, services: [ServiceLookupResult(provider: "SSBProviderGoogle", isGlobalCache: true)])
+        let clean = LookupResult(url: self.result.url, services: [verdict("SSBProviderGoogle", isGlobalCache: true)])
         let google = "SSBProviderGoogle{phishing=false malware=false unwanted=false unsafe=false cache=true}"
 
         #expect(clean.description(colored: true) == "http://example.com/a -> 1 services: \(google) [0ms]")
     }
 
     @Test func `highlight is red when a provider flags the URL`() {
-        let clean = LookupResult(url: self.result.url, services: [ServiceLookupResult(provider: "SSBProviderGoogle")])
+        let clean = LookupResult(url: self.result.url, services: [verdict("SSBProviderGoogle")])
 
         #expect(self.result.highlight("example.com/a", colored: true) == "\u{1B}[31mexample.com/a\u{1B}[0m")
         #expect(self.result.highlight("example.com/a", colored: false) == "example.com/a")
@@ -61,7 +82,7 @@ struct OutputTests {
     }
 
     @Test func `known to be unsafe when a provider flags the URL`() {
-        let clean = LookupResult(url: self.result.url, services: [ServiceLookupResult(provider: "SSBProviderGoogle", isGlobalCache: true)])
+        let clean = LookupResult(url: self.result.url, services: [verdict("SSBProviderGoogle", isGlobalCache: true)])
 
         #expect(self.result.isKnownToBeUnsafe)
         #expect(!clean.isKnownToBeUnsafe)
@@ -78,6 +99,16 @@ struct OutputTests {
         )
 
         #expect(every.description == "Other{phishing=true malware=true unwanted=true unsafe=true cache=true}")
+    }
+
+    @Test func `global cache flag the framework does not have is left out of the text and of the JSON`() throws {
+        let older = ServiceLookupResult(provider: "SSBProviderApple", isPhishing: true, isKnownToBeUnsafe: true)
+        let json = #"{"isKnownToBeUnsafe":true,"isMalware":false,"isPhishing":true,"isUnwantedSoftware":false,"provider":"SSBProviderApple"}"#
+
+        #expect(older.isGlobalCache == nil)
+        #expect(older.description == "SSBProviderApple{phishing=true malware=false unwanted=false unsafe=true}")
+        #expect(try encoded(older, pretty: false) == json)
+        #expect(try JSONDecoder().decode(ServiceLookupResult.self, from: Data(json.utf8)) == older)
     }
 
     @Test func `compact JSON`() throws {

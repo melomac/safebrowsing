@@ -7,7 +7,7 @@ import Foundation
  */
 public enum LookupError: Error, LocalizedError, Equatable {
     /**
-     The SafariSafeBrowsing framework could not be loaded, or lacks the lookup method.
+     The SafariSafeBrowsing framework could not be loaded, or one of its classes does not have what is used of it.
      */
     case unavailable
     /**
