@@ -15,7 +15,7 @@ struct ASBSCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "asbs",
         abstract: "Look up domains or URLs with the Safe Browsing service of the system.",
-        version: "1.0.0",
+        version: "1.1.0",
     )
 
     @Argument(help: "Domain name(s) or URL(s) to look up, read from standard input when there is none.")
