@@ -9,8 +9,7 @@ import Foundation
 func isFeatureEnabled(_ feature: String, domain: String) -> Bool {
     typealias FeatureEnabled = @convention(c) (UnsafePointer<CChar>, UnsafePointer<CChar>) -> Bool
 
-    // RTLD_DEFAULT, a macro that Swift does not import.
-    guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "_os_feature_enabled_impl") else {
+    guard let symbol = Library.symbol("_os_feature_enabled_impl") else {
         return false
     }
 

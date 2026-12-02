@@ -10,8 +10,6 @@ import os
 
 private let logger = Logger(subsystem: "asbs", category: "lookup")
 
-private let frameworkPath = "/System/Library/PrivateFrameworks/SafariSafeBrowsing.framework/SafariSafeBrowsing"
-
 // MARK: Private classes
 
 // The framework has no header: each protocol declares the selectors in use of the class of the same name,
@@ -37,7 +35,7 @@ private let frameworkPath = "/System/Library/PrivateFrameworks/SafariSafeBrowsin
 
 private func sharedLookupContext() throws -> any SSBLookupContext {
     guard
-        dlopen(frameworkPath, RTLD_LAZY) != nil,
+        Library.isSafariSafeBrowsingLoaded,
         let lookupContext = NSClassFromString("SSBLookupContext") as? NSObject.Type,
         let shared = lookupContext.perform(NSSelectorFromString("sharedLookupContext"))?.takeUnretainedValue(),
         shared.responds(to: NSSelectorFromString("_forceLookUpURL:completionHandler:"))
