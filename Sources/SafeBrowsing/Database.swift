@@ -150,6 +150,14 @@ public struct Database: Sendable {
     }
 
     /**
+     Whether the service missed an update of the database: a whole time between two updates has passed
+     since the next polling time. This happens when the Mac sleeps, is offline, or runs on its battery.
+     */
+    func isLate(at date: Date) -> Bool {
+        date.timeIntervalSince(self.nextPollingTime) > self.nextPollingTime.timeIntervalSince(self.lastUpdateTime)
+    }
+
+    /**
      Search for a hash in the database.
 
      - Returns: The hash prefix of the database that the hash starts with, nil when there is none.

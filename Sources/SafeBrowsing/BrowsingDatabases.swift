@@ -113,8 +113,17 @@ public struct BrowsingDatabases: Sendable {
         }
 
         logger.debug("Read \(databases.count) databases in \(directory.path, privacy: .public)")
+
+        let now = Date()
+
         for database in databases {
-            logger.debug("Database \(database.name, privacy: .public): \(database.hashCount) hashes, last update \(database.lastUpdateTime.ISO8601Format(), privacy: .public)")
+            let age = Int(now.timeIntervalSince(database.lastUpdateTime) / 60)
+
+            logger.debug("Database \(database.name, privacy: .public): \(database.hashCount) hashes, last update \(age) min ago, \(database.lastUpdateTime.ISO8601Format(), privacy: .public)")
+            // An old database gives old matches: this line is kept in the log.
+            if database.isLate(at: now) {
+                logger.notice("Database \(database.name, privacy: .public) is late: last update \(age) min ago, \(database.lastUpdateTime.ISO8601Format(), privacy: .public)")
+            }
         }
         self.databases = databases
     }

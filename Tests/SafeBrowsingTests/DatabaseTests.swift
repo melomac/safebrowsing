@@ -96,6 +96,16 @@ struct DatabaseTests {
         }
     }
 
+    @Test func `database is late when a whole time between two updates has passed since its next polling time`() throws {
+        let database = try #require(BrowsingDatabases(directory: folder([self.appleDatabase: databaseFile(hashSizeBuckets: [])])).databases.first)
+        let interval = database.nextPollingTime.timeIntervalSince(database.lastUpdateTime)
+
+        #expect(interval == 1800)
+        #expect(!database.isLate(at: database.lastUpdateTime))
+        #expect(!database.isLate(at: database.nextPollingTime + interval))
+        #expect(database.isLate(at: database.nextPollingTime + interval + 1))
+    }
+
     // MARK: Database lookup
 
     /**
